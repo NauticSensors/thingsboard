@@ -5,6 +5,7 @@ package org.thingsboard.server.service.notification;
 import com.google.common.util.concurrent.FutureCallback;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.thingsboard.rule.engine.api.NotificationCenter;
@@ -43,6 +44,7 @@ import org.thingsboard.server.common.data.notification.template.DeliveryMethodNo
 import org.thingsboard.server.common.data.notification.template.NotificationTemplate;
 import org.thingsboard.server.common.data.notification.template.WebDeliveryMethodNotificationTemplate;
 import org.thingsboard.server.common.data.page.PageDataIterable;
+import org.thingsboard.server.common.data.page.PageLink;
 import org.thingsboard.server.common.msg.queue.ServiceType;
 import org.thingsboard.server.common.msg.queue.TbCallback;
 import org.thingsboard.server.common.msg.queue.TopicPartitionInfo;
@@ -169,12 +171,30 @@ public class DefaultNotificationCenter extends AbstractSubscriptionService imple
                 .request(request)
                 .deliveryMethods(deliveryMethods)
                 .template(notificationTemplate)
+                .translations(findTranslations(tenantId, notificationTemplate))
                 .settings(settings)
                 .systemSettings(systemSettings)
                 .build();
 
         processNotificationRequestAsync(ctx, targets, callback);
         return request;
+    }
+
+    // BlueStar: the template in the languages of the recipients, see NotificationTemplateTranslations.
+    // Never a reason to lose the notification: without translations everybody gets the template itself.
+    private Map<String, NotificationTemplate> findTranslations(TenantId tenantId, NotificationTemplate template) {
+        if (template.getId() == null || StringUtils.isEmpty(template.getName())) {
+            return Collections.emptyMap();
+        }
+        try {
+            List<NotificationTemplate> candidates = notificationTemplateService.findNotificationTemplatesByTenantIdAndNotificationTypes(
+                    tenantId, List.of(template.getNotificationType()),
+                    new PageLink(100, 0, NotificationTemplateTranslations.searchText(template))).getData();
+            return NotificationTemplateTranslations.of(template, candidates);
+        } catch (Exception e) {
+            log.warn("[{}] Failed to find the translations of notification template '{}'", tenantId, template.getName(), e);
+            return Collections.emptyMap();
+        }
     }
 
     @Override
