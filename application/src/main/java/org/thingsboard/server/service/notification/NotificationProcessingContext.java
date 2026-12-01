@@ -41,12 +41,15 @@ public class NotificationProcessingContext {
     private final NotificationType notificationType;
 
     private final Map<NotificationDeliveryMethod, DeliveryMethodNotificationTemplate> templates;
+    // BlueStar: the template in other languages, by language code; see NotificationTemplateTranslations
+    private final Map<String, Map<NotificationDeliveryMethod, DeliveryMethodNotificationTemplate>> translatedTemplates;
     @Getter
     private final NotificationRequestStats stats;
 
     @Builder
     public NotificationProcessingContext(TenantId tenantId, NotificationRequest request, Set<NotificationDeliveryMethod> deliveryMethods,
-                                         NotificationTemplate template, NotificationSettings settings, NotificationSettings systemSettings) {
+                                         NotificationTemplate template, Map<String, NotificationTemplate> translations,
+                                         NotificationSettings settings, NotificationSettings systemSettings) {
         this.tenantId = tenantId;
         this.request = request;
         this.deliveryMethods = deliveryMethods;
@@ -55,8 +58,12 @@ public class NotificationProcessingContext {
         this.notificationTemplate = template;
         this.notificationType = template.getNotificationType();
         this.templates = new EnumMap<>(NotificationDeliveryMethod.class);
+        this.translatedTemplates = new HashMap<>();
         this.stats = new NotificationRequestStats();
         init();
+        if (translations != null) {
+            translations.forEach(this::initTranslation);
+        }
     }
 
     private void init() {
@@ -67,6 +74,16 @@ public class NotificationProcessingContext {
                 templates.put(deliveryMethod, template);
             }
         });
+    }
+
+    private void initTranslation(String language, NotificationTemplate translation) {
+        Map<NotificationDeliveryMethod, DeliveryMethodNotificationTemplate> translated = new EnumMap<>(NotificationDeliveryMethod.class);
+        translation.getConfiguration().getDeliveryMethodsTemplates().forEach((deliveryMethod, template) -> {
+            if (template.isEnabled()) {
+                translated.put(deliveryMethod, processTemplate(template, null));
+            }
+        });
+        translatedTemplates.put(language, translated);
     }
 
     public <C extends NotificationDeliveryMethodConfig> C getDeliveryMethodConfig(NotificationDeliveryMethod deliveryMethod) {
@@ -82,6 +99,14 @@ public class NotificationProcessingContext {
     public <T extends DeliveryMethodNotificationTemplate> T getProcessedTemplate(NotificationDeliveryMethod deliveryMethod, NotificationRecipient recipient) {
         T template = (T) templates.get(deliveryMethod);
         if (recipient != null) {
+            // BlueStar: the recipient's own language when the template has it for this delivery method
+            String language = NotificationTemplateTranslations.languageOf(recipient);
+            if (language != null && translatedTemplates.containsKey(language)) {
+                T translated = (T) translatedTemplates.get(language).get(deliveryMethod);
+                if (translated != null) {
+                    template = translated;
+                }
+            }
             Map<String, String> additionalTemplateContext = createTemplateContextForRecipient(recipient);
             if (template.getTemplatableValues().stream().anyMatch(value -> value.containsParams(additionalTemplateContext.keySet()))) {
                 template = processTemplate(template, additionalTemplateContext);
