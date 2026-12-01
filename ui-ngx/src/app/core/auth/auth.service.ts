@@ -5,7 +5,7 @@ import { JwtHelperService } from '@auth0/angular-jwt';
 import { HttpClient } from '@angular/common/http';
 
 import { Observable, of, ReplaySubject, throwError } from 'rxjs';
-import { catchError, map, mergeMap, tap } from 'rxjs/operators';
+import { catchError, map, mergeMap, tap, timeout } from 'rxjs/operators';
 import { setEdqsEnabled, setNullsOrderStrategy } from '@shared/models/page/page-link';
 
 import { LoginRequest, LoginResponse, PublicLoginRequest } from '@shared/models/login.models';
@@ -33,6 +33,7 @@ import { OAuth2ClientLoginInfo, PlatformType } from '@shared/models/oauth2.model
 import { isMobileApp } from '@core/utils';
 import { TwoFactorAuthProviderType, TwoFaProviderInfo } from '@shared/models/two-factor-auth.models';
 import { UserPasswordPolicy } from '@shared/models/settings.models';
+import { CustomTranslations, CustomTranslationsByLang, customTranslationsUrl } from '@core/translate/custom-translations';
 
 @Injectable({
     providedIn: 'root'
@@ -48,7 +49,8 @@ export class AuthService {
     private zone: NgZone,
     private utils: UtilsService,
     private translate: TranslateService,
-    private dialog: MatDialog
+    private dialog: MatDialog,
+    private customTranslations: CustomTranslations
   ) {
   }
 
@@ -375,6 +377,25 @@ export class AuthService {
     );
   }
 
+  /**
+   * Loads the custom translations of the user's tenant before the user counts
+   * as loaded, so a dashboard never renders without them. A tenant without
+   * custom translations, or a request that fails or takes too long, changes
+   * nothing: the user is loaded with the bundled translations only.
+   */
+  private loadCustomTranslations(): Observable<void> {
+    return this.http.get(customTranslationsUrl, {...defaultHttpOptions(true, true), responseType: 'text' as const}).pipe(
+      timeout(5000),
+      map((text) => JSON.parse(text) as CustomTranslationsByLang),
+      catchError(() => of({} as CustomTranslationsByLang)),
+      map((byLang) => {
+        for (const lang of this.customTranslations.set(byLang)) {
+          this.translate.setTranslation(lang, this.customTranslations.get(lang), true);
+        }
+      })
+    );
+  }
+
   private procceedJwtTokenValidate(doTokenRefresh?: boolean): Observable<AuthPayload> {
     const loadUserSubject = new ReplaySubject<AuthPayload>();
     this.validateJwtToken(doTokenRefresh).subscribe(
@@ -415,8 +436,10 @@ export class AuthService {
               this.loadSystemParams().subscribe(
                 (sysParams) => {
                   authPayload = {...authPayload, ...sysParams};
-                  loadUserSubject.next(authPayload);
-                  loadUserSubject.complete();
+                  this.loadCustomTranslations().subscribe(() => {
+                    loadUserSubject.next(authPayload);
+                    loadUserSubject.complete();
+                  });
                 },
                 (err) => {
                   loadUserSubject.error(err);

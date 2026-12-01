@@ -10,7 +10,7 @@
             [(ngModel)]="dashboardId"
             (ngModelChange)="dashboardIdChanged()">
   <mat-option *ngFor="let dashboard of dashboards$ | async" [value]="dashboard.id.id">
-    {{dashboard.title}}
+    {{dashboard.title | customTranslate}}
   </mat-option>
 </mat-select>
 <section class="tb-dashboard-select gt-md:!hidden">
