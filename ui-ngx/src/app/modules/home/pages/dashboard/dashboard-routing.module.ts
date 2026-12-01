@@ -46,7 +46,7 @@ export class DashboardResolver  {
 }
 
 export const dashboardBreadcumbLabelFunction: BreadCrumbLabelFunction<DashboardPageComponent>
-  = ((route, translate, component) => component.dashboard.title);
+  = ((route, translate, component) => component.translatedDashboardTitle || component.dashboard.title);
 
 const routes: Routes = [
   {

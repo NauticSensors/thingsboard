@@ -10,7 +10,7 @@
     <mat-select matInput [(ngModel)]="dashboardId"
                 (ngModelChange)="dashboardSelected(dashboardId)">
       <mat-option *ngFor="let dashboard of dashboards$ | async" [value]="dashboard.id.id">
-        {{dashboard.title}}
+        {{dashboard.title | customTranslate}}
       </mat-option>
     </mat-select>
   </mat-form-field>
