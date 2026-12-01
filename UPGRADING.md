@@ -36,6 +36,9 @@ Deze patches moeten behouden blijven bij elke upgrade:
 
 3. **Eigen vertalingen voor dashboards** — de web-UI laadt na het inloggen de tenant-resource `custom-translations.json` (type JS module) en voegt die toe aan de vertalingen van elke taal; ook de dashboardtitel in de kop, de dashboardkeuze en het dashboardoverzicht gaan door `customTranslate`
    - Bestanden: `ui-ngx/src/app/core/translate/custom-translations.ts`, `translate-default-loader.ts`, `core/auth/auth.service.ts` (`loadCustomTranslations()`), `dashboard-routing.module.ts`, `dashboard-select*.component.html`, `dashboards-table-config.resolver.ts`
+
+4. **Notificatie in de taal van de ontvanger** — een notificatiesjabloon kan vertalingen hebben: sjablonen van hetzelfde type met de naam van het sjabloon plus een taalcode tussen vierkante haken (`Nieuwe waarschuwing [de]`). Een ontvanger met die taal in zijn profiel (`additionalInfo.lang` van de gebruiker, bijv. `de_DE`) krijgt de vertaling; ieder ander het sjabloon zelf
+   - Bestanden: `application/.../notification/NotificationTemplateTranslations.java`, `NotificationProcessingContext.java`, `DefaultNotificationCenter.java` (met tests)
    - De inhoud komt uit bluestar (`provision -o translations`)
 
 > **Tip:** Na elke upgrade, controleer of upstream patches heeft overgenomen die onze customizations overbodig maken (zoals gebeurd is met `${alarmOriginatorLabel}` en `${details.*}` in 4.3).
