@@ -4,7 +4,7 @@ Dit document beschrijft hoe je de NauticSensors ThingsBoard-fork (`bluestar-4.3`
 
 ## Overzicht
 
-NauticSensors onderhoud een fork van [thingsboard/thingsboard](https://github.com/thingsboard/thingsboard) met custom patches. Bij een nieuwe ThingsBoard release rebasen we onze patches op de nieuwe versie, bouwen we Docker images, en deployen we via Helm.
+NauticSensors onderhoud een fork van [thingsboard/thingsboard](https://github.com/thingsboard/thingsboard) met custom patches. Bij een nieuwe ThingsBoard release rebasen we onze patches op de nieuwe versie, bouwen we Docker images (`tb-node`, `tb-web-ui` en `tb-http-transport`), en deployen we via Helm.
 
 **Belangrijk — upgrade-volgorde:**
 ThingsBoard releases bevatten database-migraties die sequentieel uitgevoerd moeten worden. Je kunt **geen versies overslaan**. Als er tussenliggende releases zijn (bijv. 4.2.x → 4.3.0 → 4.3.1), moet elke versie doorlopen worden voor de DB-migraties. De tussenliggende stappen kunnen met officiële ThingsBoard Docker images (geen custom fork nodig). Alleen de laatste stap gebruikt onze custom fork.
@@ -42,6 +42,10 @@ Deze patches moeten behouden blijven bij elke upgrade:
    - Bestanden: `application/.../notification/NotificationTemplateTranslations.java`, `NotificationProcessingContext.java`, `DefaultNotificationCenter.java` (met tests)
    - De sjablonen en hun vertalingen komen uit bluestar (`notification -o provision`)
 
+5. **Nieuwere bibliotheken dan upstream** — `<tomcat.version>` in `pom.xml` staat op 10.1.63 (upstream 4.3.1.9: 10.1.61). Vier commits van `upstream/release-4.3` van na de tag `v4.3.1.9` zijn met `git cherry-pick -x` overgenomen (PostgreSQL-driver, Conscrypt, Node-base-image en Tomcat 10.1.62)
+   - Vervalt zodra de doelversie deze versies of nieuwere bevat. Vergelijk bij elke upgrade: `git show v<doelversie>:pom.xml | grep -E 'tomcat.version|postgresql.version|conscrypt'`
+   - Omdat Tomcat ook in de HTTP-transport zit, bouwen we sinds 4.3.1.9 ook `tb-http-transport` zelf (module `msa/transport/http`)
+
 > **Tip:** Na elke upgrade, controleer of upstream patches heeft overgenomen die onze customizations overbodig maken (zoals gebeurd is met `${alarmOriginatorLabel}` en `${details.*}` in 4.3).
 
 ## Patch-upgrade binnen dezelfde minor
@@ -62,7 +66,7 @@ Bij 4.3.1.2 → 4.3.1.8 waren dat de migraties 4.3.1.3 (tabel `iot_hub_installed
 
 ### Stappen
 
-1. Rebase `bluestar-4.3` op de upstream-tag van de doelversie en bouw de twee images voor `linux/amd64` (stap 2).
+1. Rebase `bluestar-4.3` op de upstream-tag van de doelversie en bouw de drie images voor `linux/amd64` (stap 2).
 2. Push de images en controleer dat ze in de registry staan. De workloads hebben `imagePullPolicy: Always`: zonder image blijft de nieuwe core-pod in `ImagePullBackOff` hangen en ligt ThingsBoard stil.
 3. Maak een database-backup (stap 3).
 4. Werk in `homelab-infra` de tags in `values.yaml` en `appVersion` in `Chart.yaml` bij (stap 5). Laat `UPGRADE_TB` op `"false"` staan.
@@ -164,15 +168,15 @@ De versie wordt bepaald door upstream (bijv. `4.3.1.1`). Pas deze **niet** handm
 sdk use java 17.0.13-tem
 ```
 
-Bouw alleen de modules die we nodig hebben (`tb-node` en `web-ui`):
+Bouw alleen de modules die we nodig hebben (`tb-node`, `web-ui` en `transport/http`):
 
 ```bash
 DOCKER_CLI_EXPERIMENTAL=enabled DOCKER_BUILDKIT=0 \
   mvn -T0.8C license:format clean install -DskipTests -Ddockerfile.skip=false \
-  -pl msa/web-ui,msa/tb-node -am
+  -pl msa/web-ui,msa/tb-node,msa/transport/http -am
 ```
 
-Dit bouwt Docker images lokaal als `thingsboard/tb-node:<versie>` en `thingsboard/tb-web-ui:<versie>`.
+Dit bouwt Docker images lokaal als `thingsboard/tb-node:<versie>`, `thingsboard/tb-web-ui:<versie>` en `thingsboard/tb-http-transport:<versie>`.
 
 > **Let op:** Een volledige build (`mvn ... clean install` zonder `-pl`) kan falen op `js-executor` en `monitoring` modules door Gradle-incompatibiliteit. Die modules gebruiken we niet (we draaien de officiële Docker Hub images ervoor).
 
@@ -186,16 +190,16 @@ Nodig: JDK 17 (bijv. `brew install openjdk@17`), Maven 3.9 en Docker met buildx.
 export JAVA_HOME=/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home
 cd thingsboard
 
-# 1. Docker-contexten bouwen: msa/web-ui/target en msa/tb-node/target
-mvn -B -ntp -T4 clean install -DskipTests -Dlicense.skip=true -pl msa/web-ui,msa/tb-node -am
-mvn -B -ntp install -DskipTests -Dlicense.skip=true -pl msa/tb-node
+# 1. Docker-contexten bouwen: msa/web-ui/target, msa/tb-node/target en msa/transport/http/target
+mvn -B -ntp -T4 clean install -DskipTests -Dlicense.skip=true -pl msa/web-ui,msa/tb-node,msa/transport/http -am
+mvn -B -ntp install -DskipTests -Dlicense.skip=true -pl msa/tb-node,msa/transport/http
 ```
 
-- Zonder Rosetta eindigt het eerste commando na ongeveer 8 minuten met `BUILD FAILURE` in `msa/web-ui`, bij `yarn pkg`. Dat is onschadelijk: het image gebruikt die binary niet en de context `msa/web-ui/target` is dan compleet. Maven slaat door de fout wel `msa/tb-node` over. Het tweede commando maakt die context alsnog.
+- Zonder Rosetta eindigt het eerste commando na ongeveer 8 minuten met `BUILD FAILURE` in `msa/web-ui`, bij `yarn pkg`. Dat is onschadelijk: het image gebruikt die binary niet en de context `msa/web-ui/target` is dan compleet. Maven slaat door de fout wel `msa/tb-node` en `msa/transport/http` over. Het tweede commando maakt die contexten alsnog.
 - `-Dlicense.skip=true` vervangt `license:format`, zodat de werkboom ongewijzigd blijft.
 
 ```bash
-VERSION=4.3.1.8  # pas aan naar de doelversie
+VERSION=4.3.1.9-bluestar.1  # upstream-versie plus het volgnummer van onze build
 REG=registry.local.nauticsensors.com/bluestar
 REV=$(git rev-parse HEAD)
 
@@ -208,23 +212,31 @@ docker buildx build --platform linux/amd64 --provenance=false --sbom=false --loa
   --label "org.opencontainers.image.revision=$REV" --label "org.opencontainers.image.version=$VERSION" \
   --label "org.opencontainers.image.source=https://github.com/NauticSensors/thingsboard" \
   -t $REG/tb-web-ui:$VERSION msa/web-ui/target
+docker buildx build --platform linux/amd64 --provenance=false --sbom=false --load \
+  --label "org.opencontainers.image.revision=$REV" --label "org.opencontainers.image.version=$VERSION" \
+  --label "org.opencontainers.image.source=https://github.com/NauticSensors/thingsboard" \
+  -t $REG/tb-http-transport:$VERSION msa/transport/http/target
 
-# 3. Architectuur controleren: verwacht twee keer amd64
-docker image inspect --format '{{.Architecture}}' $REG/tb-node:$VERSION $REG/tb-web-ui:$VERSION
+# 3. Architectuur controleren: verwacht drie keer amd64
+docker image inspect --format '{{.Architecture}}' $REG/tb-node:$VERSION $REG/tb-web-ui:$VERSION $REG/tb-http-transport:$VERSION
 ```
+
+Mislukt een `RUN`-stap met `exec format error`, dan voert Docker op de Mac geen amd64-stappen uit. Bouw de images dan op een amd64-machine: kopieer de drie contexten (alleen wat het `Dockerfile` gebruikt) en gebruik daar dezelfde commando's.
 
 De images hebben hiermee de registry-tag al. De `docker tag`-regels hieronder vervallen dan; alleen de push blijft over.
 
 ### Docker images taggen en pushen
 
 ```bash
-VERSION=4.3.1.1  # pas aan naar de doelversie
+VERSION=4.3.1.9  # pas aan naar de doelversie
 
 docker tag thingsboard/tb-node:$VERSION registry.local.nauticsensors.com/bluestar/tb-node:$VERSION
 docker tag thingsboard/tb-web-ui:$VERSION registry.local.nauticsensors.com/bluestar/tb-web-ui:$VERSION
+docker tag thingsboard/tb-http-transport:$VERSION registry.local.nauticsensors.com/bluestar/tb-http-transport:$VERSION
 
 docker push registry.local.nauticsensors.com/bluestar/tb-node:$VERSION
 docker push registry.local.nauticsensors.com/bluestar/tb-web-ui:$VERSION
+docker push registry.local.nauticsensors.com/bluestar/tb-http-transport:$VERSION
 ```
 
 - Controleer vóór de push dat de tag nog niet bestaat: `docker manifest inspect <image>:$VERSION` hoort `no such manifest` te geven. Overschrijf een bestaande tag niet.
@@ -347,31 +359,31 @@ Nu alle tussenliggende migraties zijn uitgevoerd, deploy de custom fork als laat
 **`Chart.yaml`**:
 
 ```yaml
-appVersion: 4.3.1.8  # volledige versie, gelijk aan de image-tags
+appVersion: 4.3.1.9  # volledige upstream-versie
 ```
 
-De upstream-images `tb-http-transport` en `tb-js-executor` vallen zonder eigen `image.tag` terug op `appVersion`. Zet `appVersion` daarom op de volledige versie en geef beide ook een expliciete tag. Controleer vooraf dat upstream de tag heeft gepubliceerd, bijvoorbeeld met `docker manifest inspect thingsboard/tb-http-transport:4.3.1.8`.
+`tb-http-transport` en `tb-js-executor` vallen zonder eigen `image.tag` terug op `appVersion`. Zet `appVersion` daarom op de volledige versie en geef beide ook een expliciete tag. Alleen `tb-js-executor` is nog een upstream-image; controleer vooraf dat upstream de tag heeft gepubliceerd, bijvoorbeeld met `docker manifest inspect thingsboard/tb-js-executor:4.3.1.9`.
 
 **`values.yaml`** — image naar onze custom fork. Werk **alle zes** tag-locaties bij in dezelfde commit (zie [Bekende valkuilen na upgrade](#bekende-valkuilen-na-upgrade)):
 
 ```yaml
 global:
-  tag: "4.3.1.8"
+  tag: "4.3.1.9"
 
 node:
   image:
     repository: registry.local.nauticsensors.com/bluestar/tb-node
-    tag: "4.3.1.8"
+    tag: "4.3.1.9-bluestar.1"
 
 engine:
   image:
     repository: registry.local.nauticsensors.com/bluestar/tb-node
-    tag: "4.3.1.8"
+    tag: "4.3.1.9-bluestar.1"
 
 web:
   image:
     repository: registry.local.nauticsensors.com/bluestar/tb-web-ui
-    tag: "4.3.1.8"
+    tag: "4.3.1.9-bluestar.1"
   # tb-web-ui is een Node.js proces met liveness probe op /index.html (timeout 10s, hardcoded
   # in de chart). Met de chart-default 100m/100Mi blokkeert de event loop bij piek-load → probe
   # timeout → restart-loop → cloudflared krijgt "context canceled" → bezoekers zien een
@@ -386,12 +398,14 @@ web:
 
 js:
   image:
-    tag: "4.3.1.8"   # upstream thingsboard/tb-js-executor
+    tag: "4.3.1.9"   # upstream thingsboard/tb-js-executor
 
 transports:
   http:
+    imagePullSecret: registry-local-nauticsensors
     image:
-      tag: "4.3.1.8"   # upstream thingsboard/tb-http-transport
+      repository: registry.local.nauticsensors.com/bluestar/tb-http-transport
+      tag: "4.3.1.9-bluestar.1"
 ```
 
 **`templates/node/msa/core-statefulset.yml`** — upgrade flags, **alleen bij een cross-minor upgrade**. Bij een patch-upgrade blijft `UPGRADE_TB` op `"false"` staan en sla je dit over:
@@ -529,10 +543,10 @@ Elke workload bepaalt zijn image-tag via fallback-logica in `thingsboard-cluster
 | `tb-core` (StatefulSet) | `registry.local.nauticsensors.com/bluestar/tb-node` | `node.image.tag`, anders `global.tag`, anders `appVersion` |
 | `tb-rule-engine` (StatefulSet) | `registry.local.nauticsensors.com/bluestar/tb-node` | `engine.image.tag`, anders `global.tag`, anders `appVersion` |
 | `tb-web-ui` (Deployment) | `registry.local.nauticsensors.com/bluestar/tb-web-ui` | `web.image.tag`, anders `global.tag`, anders `appVersion` |
-| `tb-http-transport` (StatefulSet) | `thingsboard/tb-http-transport` (upstream) | `transports.http.image.tag`, anders `appVersion` |
+| `tb-http-transport` (StatefulSet) | `registry.local.nauticsensors.com/bluestar/tb-http-transport` (tot en met 4.3.1.8 upstream) | `transports.http.image.tag`, anders `appVersion` |
 | `tb-js-executor` (Deployment ×5) | `thingsboard/tb-js-executor` (upstream) | `js.image.tag`, anders `appVersion` |
 
-`global.tag` raakt de twee upstream-images dus niet. Zonder eigen tag volgen die `appVersion` uit `Chart.yaml`. Tot 4.3.1.8 stond `appVersion` op `4.3.1`. Daardoor bleven `tb-http-transport` en `tb-js-executor` op de ongepatchte `4.3.1` staan, terwijl de fork-images al op `4.3.1.2` zaten. Sinds 4.3.1.8 hebben beide een expliciete tag in `values.yaml` en staat `appVersion` op de volledige versie. Werk bij een upgrade alle zes de tags en `appVersion` bij.
+`global.tag` raakt `tb-http-transport` en `tb-js-executor` dus niet. Zonder eigen tag volgen die `appVersion` uit `Chart.yaml`. Tot 4.3.1.8 stond `appVersion` op `4.3.1`. Daardoor bleven `tb-http-transport` en `tb-js-executor` op de ongepatchte `4.3.1` staan, terwijl de fork-images al op `4.3.1.2` zaten. Sinds 4.3.1.8 hebben beide een expliciete tag in `values.yaml` en staat `appVersion` op de volledige versie. Werk bij een upgrade alle zes de tags en `appVersion` bij.
 
 ### 3. `tb-web-ui` resource limits standaard te laag
 
