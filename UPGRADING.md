@@ -22,7 +22,7 @@ Voor patch releases (bijv. 4.3.1.2 → 4.3.1.8) is **geen `UPGRADE_TB=true` nodi
 | Docker registry | `registry.local.nauticsensors.com/bluestar/` |
 | Helm chart | `homelab-infra/apps/helm/thingsboard/thingsboard-cluster/` |
 | Cluster-runbook | `homelab-infra/apps/helm/thingsboard/UPGRADE-RUNBOOK.md` (back-up, uitvoering, verificatie, rollback) |
-| Laatste upgrade | 4.3.1.8 op 10 november 2026, tag `bluestar-v4.3.1.8` |
+| Laatste upgrade | 4.3.1.9 op 23 december 2026, tag `bluestar-v4.3.1.9-bluestar.1` |
 
 ## Custom patches
 
@@ -50,7 +50,7 @@ Deze patches moeten behouden blijven bij elke upgrade:
 
 ## Patch-upgrade binnen dezelfde minor
 
-Dit is het korte pad. Het is voor het laatst gebruikt bij 4.3.1.2 → 4.3.1.8 op 10 november 2026. Stap 4 (tussenliggende migraties) vervalt hierbij volledig.
+Dit is het korte pad. Het is voor het laatst gebruikt bij 4.3.1.8 → 4.3.1.9 op 23 december 2026. Stap 4 (tussenliggende migraties) vervalt hierbij volledig.
 
 ### Hoe het werkt
 
