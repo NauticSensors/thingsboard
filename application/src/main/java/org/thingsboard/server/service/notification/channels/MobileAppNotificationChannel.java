@@ -87,6 +87,8 @@ public class MobileAppNotificationChannel implements NotificationChannel<User, M
         String body = processedTemplate.getBody();
         Map<String, String> data = getNotificationData(processedTemplate, ctx);
         int unreadCount = notificationService.countUnreadNotificationsByRecipientId(ctx.getTenantId(), MOBILE_APP, recipient.getId());
+        // One phone that fails must not keep the notification from the user's other phones: report it after all of them had their turn
+        FirebaseMessagingException failure = null;
         for (String token : mobileSessions.keySet()) {
             try {
                 firebaseService.sendMessage(ctx.getTenantId(), credentials, token, subject, body, data, unreadCount);
@@ -98,8 +100,12 @@ public class MobileAppNotificationChannel implements NotificationChannel<User, M
                     log.debug("[{}][{}] Removed invalid FCM token due to {} {} ({})", recipient.getTenantId(), recipient.getId(), errorCode, e.getMessage(), token);
                     continue;
                 }
-                throw new RuntimeException("Failed to send message via FCM: " + e.getMessage(), e);
+                log.debug("[{}][{}] Failed to send message via FCM due to {} {} ({})", recipient.getTenantId(), recipient.getId(), errorCode, e.getMessage(), token);
+                failure = e;
             }
+        }
+        if (failure != null) {
+            throw new RuntimeException("Failed to send message via FCM: " + failure.getMessage(), failure);
         }
         if (validTokens.isEmpty()) {
             throw new IllegalArgumentException("User doesn't use the mobile app");
