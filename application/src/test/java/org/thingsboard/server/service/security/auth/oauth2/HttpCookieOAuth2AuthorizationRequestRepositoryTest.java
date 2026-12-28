@@ -35,11 +35,12 @@ import static org.thingsboard.server.service.security.auth.oauth2.HttpCookieOAut
 public class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
 
     private static final long NOW = 1_700_000_000_000L;
+    private static final int TIMEOUT_SEC = 1800;
 
     private final JwtSettingsService jwtSettingsService = mock(JwtSettingsService.class);
     private final Clock clock = mock(Clock.class);
     private final HttpCookieOAuth2AuthorizationRequestRepository repository =
-            new HttpCookieOAuth2AuthorizationRequestRepository(jwtSettingsService, clock);
+            new HttpCookieOAuth2AuthorizationRequestRepository(jwtSettingsService, TIMEOUT_SEC, clock);
 
     @BeforeEach
     public void before() {
@@ -142,10 +143,25 @@ public class HttpCookieOAuth2AuthorizationRequestRepositoryTest {
     @Test
     public void testExpiredCookieIsRejected() {
         String cookieValue = save(authorizationRequest());
-        when(clock.millis()).thenReturn(NOW + 180_000);
+        when(clock.millis()).thenReturn(NOW + TIMEOUT_SEC * 1000L);
         assertThat(load(cookieValue)).isNotNull();
-        when(clock.millis()).thenReturn(NOW + 180_001);
+        when(clock.millis()).thenReturn(NOW + TIMEOUT_SEC * 1000L + 1);
         assertThat(load(cookieValue)).isNull();
+    }
+
+    @Test
+    public void testBrowserKeepsCookiesAsLongAsTheyAreAccepted() {
+        HttpServletRequest request = mock(HttpServletRequest.class);
+        HttpServletResponse response = mock(HttpServletResponse.class);
+        when(request.getParameter(PREV_URI_PARAMETER)).thenReturn("/dashboards");
+
+        repository.saveAuthorizationRequest(authorizationRequest(), request, response);
+
+        ArgumentCaptor<Cookie> cookieCaptor = ArgumentCaptor.forClass(Cookie.class);
+        verify(response, atLeastOnce()).addCookie(cookieCaptor.capture());
+        assertThat(cookieCaptor.getAllValues()).extracting(Cookie::getName)
+                .containsExactlyInAnyOrder(OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME, PREV_URI_COOKIE_NAME);
+        assertThat(cookieCaptor.getAllValues()).extracting(Cookie::getMaxAge).containsOnly(TIMEOUT_SEC);
     }
 
     private OAuth2AuthorizationRequest authorizationRequest() {

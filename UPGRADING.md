@@ -50,6 +50,10 @@ Deze patches moeten behouden blijven bij elke upgrade:
    - Bestanden: `ui-ngx/src/app/modules/login/pages/login/login.component.*` en de teksten `login.welcome-title`, `login.welcome-text` en `login.sign-in-or-create-account` in `locale.constant-{nl_NL,nl_BE,de_DE,en_US}.json` (andere talen vallen terug op Engels)
    - De teksten zijn gelijk aan die van de app (`loginWelcomeTitle`, `loginWelcomeText`, `loginOrCreateAccount`)
    - Dit verbergt alleen het formulier: inloggen met een wachtwoord via de API blijft werken
+7. **Eerste login en langzame login via Keycloak** — ThingsBoard mag zelf geen gebruikers aanmaken (`allowUserCreation=false`); dat doet tb-messages (bluestar) na het Keycloak-event. Bij een eerste login via Google of Microsoft loopt dat gelijk op met de login en was de gebruiker er soms een halve seconde te laat: `User not found`
+   - De login wacht maximaal 10 s tot de gebruiker er is: `security.oauth2.userLookupTimeoutMs` / `SECURITY_OAUTH2_USER_LOOKUP_TIMEOUT_MS` (`0` = niet wachten)
+   - Een login mag 30 minuten duren in plaats van 3, zodat er tijd is om te registreren en het e-mailadres te bevestigen: `security.oauth2.authorizationRequestTimeoutSec` / `SECURITY_OAUTH2_AUTHORIZATION_REQUEST_TIMEOUT_SEC`. Daarna: `[authorization_request_not_found]`. Keycloak heeft eigen limieten, zie "Time limits" in de README van `keycloak-theme`
+   - Bestanden: `application/.../security/auth/oauth2/AbstractOAuth2ClientMapper.java` (`waitForUser()`), `HttpCookieOAuth2AuthorizationRequestRepository.java`, `thingsboard.yml` (met tests)
 
 > **Tip:** Na elke upgrade, controleer of upstream patches heeft overgenomen die onze customizations overbodig maken (zoals gebeurd is met `${alarmOriginatorLabel}` en `${details.*}` in 4.3).
 

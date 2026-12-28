@@ -38,6 +38,7 @@ import org.thingsboard.server.service.security.model.SecurityUser;
 import org.thingsboard.server.service.security.model.UserPrincipal;
 
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -45,6 +46,7 @@ import java.util.concurrent.locks.ReentrantLock;
 public abstract class AbstractOAuth2ClientMapper {
 
     private static final int DASHBOARDS_REQUEST_LIMIT = 10;
+    private static final long USER_LOOKUP_INTERVAL_MS = 250;
 
     @Autowired
     private UserService userService;
@@ -74,6 +76,9 @@ public abstract class AbstractOAuth2ClientMapper {
     @Getter
     private boolean edgesEnabled;
 
+    @Value("${security.oauth2.userLookupTimeoutMs:10000}")
+    private long userLookupTimeoutMs;
+
     private final Lock userCreationLock = new ReentrantLock();
 
     protected SecurityUser getOrCreateSecurityUserFromOAuth2User(OAuth2User oauth2User, OAuth2Client oAuth2Client) {
@@ -85,7 +90,10 @@ public abstract class AbstractOAuth2ClientMapper {
         User user = findUserForClient(oauth2User.getEmail(), oAuth2Client);
 
         if (user == null && !config.isAllowUserCreation()) {
-            throw new UsernameNotFoundException("User not found: " + oauth2User.getEmail());
+            user = waitForUser(oauth2User.getEmail(), oAuth2Client);
+            if (user == null) {
+                throw new UsernameNotFoundException("User not found: " + oauth2User.getEmail());
+            }
         }
 
         if (user == null) {
@@ -171,6 +179,31 @@ public abstract class AbstractOAuth2ClientMapper {
         log.warn("OAuth2 client [{}] of tenant [{}] cannot resolve user [{}] [{}] of tenant [{}]: outside of the client tenant",
                 oAuth2Client.getId(), oAuth2Client.getTenantId(), user.getId(), email, user.getTenantId());
         throw new UsernameNotFoundException("User not found: " + email);
+    }
+
+    /**
+     * When the client may not create users, an external system does: it reacts to the registration at the identity
+     * provider. On the very first login that system runs in parallel with this request and may finish just after it, so
+     * the user gets some time to appear before the login is refused.
+     */
+    private User waitForUser(String email, OAuth2Client oAuth2Client) {
+        long startNanos = System.nanoTime();
+        long timeoutNanos = TimeUnit.MILLISECONDS.toNanos(userLookupTimeoutMs);
+        while (System.nanoTime() - startNanos < timeoutNanos) {
+            try {
+                Thread.sleep(USER_LOOKUP_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+            User user = findUserForClient(email, oAuth2Client);
+            if (user != null) {
+                log.info("[{}] User [{}] appeared {} ms after the OAuth2 login", user.getTenantId(), user.getId(),
+                        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos));
+                return user;
+            }
+        }
+        return null;
     }
 
     private TenantId getTenantId(String name) throws Exception {

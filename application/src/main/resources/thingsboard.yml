@@ -178,6 +178,10 @@ security:
   oauth2:
     # Redirect URL where access code from external user management system will be processed
     loginProcessingUrl: "${SECURITY_OAUTH2_LOGIN_PROCESSING_URL:/login/oauth2/code/}"
+    # Time in seconds a user has to complete the login at the identity provider, including a registration and the confirmation of the email address
+    authorizationRequestTimeoutSec: "${SECURITY_OAUTH2_AUTHORIZATION_REQUEST_TIMEOUT_SEC:1800}"
+    # Time in milliseconds a login waits for a user that an external system is still creating. Only used when the OAuth2 client may not create users itself. 0 - do not wait
+    userLookupTimeoutMs: "${SECURITY_OAUTH2_USER_LOOKUP_TIMEOUT_MS:10000}"
     githubMapper:
       # The email addresses that will be mapped from the URL
       emailUrl: "${SECURITY_OAUTH2_GITHUB_MAPPER_EMAIL_URL_KEY:https://api.github.com/user/emails}"

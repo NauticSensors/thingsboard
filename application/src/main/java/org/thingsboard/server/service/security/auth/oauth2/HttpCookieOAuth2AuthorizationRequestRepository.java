@@ -11,6 +11,7 @@ import org.bouncycastle.crypto.digests.SHA256Digest;
 import org.bouncycastle.crypto.generators.HKDFBytesGenerator;
 import org.bouncycastle.crypto.params.HKDFParameters;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.jackson2.SecurityJackson2Modules;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
@@ -36,7 +37,6 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
     public static final String OAUTH2_AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_auth_request";
     public static final String PREV_URI_PARAMETER = "prevUri";
     public static final String PREV_URI_COOKIE_NAME = "prev_uri";
-    private static final int cookieExpireSeconds = 180;
 
     private static final byte[] KEY_DERIVATION_INFO = "thingsboard-oauth2-authorization-request-cookie".getBytes(StandardCharsets.UTF_8);
     private static final int KEY_LENGTH = 32;
@@ -46,16 +46,19 @@ public class HttpCookieOAuth2AuthorizationRequestRepository implements Authoriza
             .registerModules(SecurityJackson2Modules.getModules(HttpCookieOAuth2AuthorizationRequestRepository.class.getClassLoader()));
 
     private final JwtSettingsService jwtSettingsService;
+    private final int cookieExpireSeconds;
     private final Clock clock;
     private final SecureRandom secureRandom = new SecureRandom();
 
     @Autowired
-    public HttpCookieOAuth2AuthorizationRequestRepository(JwtSettingsService jwtSettingsService) {
-        this(jwtSettingsService, Clock.systemUTC());
+    public HttpCookieOAuth2AuthorizationRequestRepository(JwtSettingsService jwtSettingsService,
+                                                          @Value("${security.oauth2.authorizationRequestTimeoutSec:1800}") int cookieExpireSeconds) {
+        this(jwtSettingsService, cookieExpireSeconds, Clock.systemUTC());
     }
 
-    HttpCookieOAuth2AuthorizationRequestRepository(JwtSettingsService jwtSettingsService, Clock clock) {
+    HttpCookieOAuth2AuthorizationRequestRepository(JwtSettingsService jwtSettingsService, int cookieExpireSeconds, Clock clock) {
         this.jwtSettingsService = jwtSettingsService;
+        this.cookieExpireSeconds = cookieExpireSeconds;
         this.clock = clock;
     }
 
