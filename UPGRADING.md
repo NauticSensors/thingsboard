@@ -55,6 +55,9 @@ Deze patches moeten behouden blijven bij elke upgrade:
    - Een login mag 30 minuten duren in plaats van 3, zodat er tijd is om te registreren en het e-mailadres te bevestigen: `security.oauth2.authorizationRequestTimeoutSec` / `SECURITY_OAUTH2_AUTHORIZATION_REQUEST_TIMEOUT_SEC`. Daarna: `[authorization_request_not_found]`. Keycloak heeft eigen limieten, zie "Time limits" in de README van `keycloak-theme`
    - Bestanden: `application/.../security/auth/oauth2/AbstractOAuth2ClientMapper.java` (`waitForUser()`), `HttpCookieOAuth2AuthorizationRequestRepository.java`, `thingsboard.yml` (met tests)
 
+8. **Pushmelding naar elke telefoon van een gebruiker** — geeft één telefoon een fout, dan krijgen de andere telefoons van die gebruiker de melding toch. Upstream stopt bij de eerste fout. De fout staat daarna nog steeds in de statistiek van het notificatieverzoek
+   - Bestand: `application/.../notification/channels/MobileAppNotificationChannel.java` (met test)
+
 > **Tip:** Na elke upgrade, controleer of upstream patches heeft overgenomen die onze customizations overbodig maken (zoals gebeurd is met `${alarmOriginatorLabel}` en `${details.*}` in 4.3).
 
 ## Patch-upgrade binnen dezelfde minor
