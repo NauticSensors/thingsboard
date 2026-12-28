@@ -4681,6 +4681,9 @@
         "value": "Value"
     },
     "login": {
+        "welcome-title": "Welcome to BlueStar",
+        "welcome-text": "Sign in or create an account. Use your email address, or continue with your Google or Microsoft account.",
+        "sign-in-or-create-account": "Sign in or create account",
         "login": "Login",
         "request-password-reset": "Request password reset",
         "reset-password": "Reset password",
