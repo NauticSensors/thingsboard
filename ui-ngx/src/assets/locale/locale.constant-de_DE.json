@@ -4267,6 +4267,9 @@
     "value": "Wert"
   },
   "login": {
+    "welcome-title": "Willkommen bei BlueStar",
+    "welcome-text": "Melden Sie sich an oder erstellen Sie ein Konto. Das geht mit Ihrer E‑Mail-Adresse oder direkt mit Ihrem Google- oder Microsoft-Konto.",
+    "sign-in-or-create-account": "Anmelden oder Konto erstellen",
     "login": "Anmelden",
     "request-password-reset": "Passwort-Zurücksetzung anfordern",
     "reset-password": "Passwort zurücksetzen",

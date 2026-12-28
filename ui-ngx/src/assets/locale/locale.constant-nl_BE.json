@@ -3840,6 +3840,9 @@
         }
     },
     "login": {
+        "welcome-title": "Welkom bij BlueStar",
+        "welcome-text": "Log in of maak een account aan. Dat kan met uw e‑mailadres, of direct met uw Google- of Microsoft-account.",
+        "sign-in-or-create-account": "Inloggen of account aanmaken",
         "login": "Inloggen",
         "request-password-reset": "Verzoek om wachtwoordreset",
         "reset-password": "Wachtwoord opnieuw instellen",

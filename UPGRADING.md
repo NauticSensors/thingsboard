@@ -46,6 +46,11 @@ Deze patches moeten behouden blijven bij elke upgrade:
    - Vervalt zodra de doelversie deze versies of nieuwere bevat. Vergelijk bij elke upgrade: `git show v<doelversie>:pom.xml | grep -E 'tomcat.version|postgresql.version|conscrypt'`
    - Omdat Tomcat ook in de HTTP-transport zit, bouwen we sinds 4.3.1.9 ook `tb-http-transport` zelf (module `msa/transport/http`)
 
+6. **Inlogpagina met alleen NauticSensors ID** — zolang er een OAuth2-client is, toont `/login` hetzelfde als de app: een welkomsttekst en één knop, zonder het formulier voor e-mailadres en wachtwoord. Beheerders vinden dat formulier op `/login?admin`. Zonder OAuth2-client staat het formulier er gewoon. Het logo linkt naar nauticsensors.com
+   - Bestanden: `ui-ngx/src/app/modules/login/pages/login/login.component.*` en de teksten `login.welcome-title`, `login.welcome-text` en `login.sign-in-or-create-account` in `locale.constant-{nl_NL,nl_BE,de_DE,en_US}.json` (andere talen vallen terug op Engels)
+   - De teksten zijn gelijk aan die van de app (`loginWelcomeTitle`, `loginWelcomeText`, `loginOrCreateAccount`)
+   - Dit verbergt alleen het formulier: inloggen met een wachtwoord via de API blijft werken
+
 > **Tip:** Na elke upgrade, controleer of upstream patches heeft overgenomen die onze customizations overbodig maken (zoals gebeurd is met `${alarmOriginatorLabel}` en `${details.*}` in 4.3).
 
 ## Patch-upgrade binnen dezelfde minor
